@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>トラック入退出記録フォーム</title>
+  <style>
+    body {
+      font-family: "Yu Gothic", sans-serif;
+      background-color: #f0f8ff;
+      padding: 20px;
+    }
+    h2, h3 {
+      color: #333;
+    }
+    label {
+      display: block;
+      margin-top: 10px;
+    }
+    input, button, select {
+      padding: 8px;
+      margin-top: 5px;
+      font-size: 16px;
+    }
+    table {
+      margin-top: 20px;
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 1000px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #e0f7fa;
+    }
+    .action-button {
+      background-color: #d0eaff;
+      border: none;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-right: 4px;
+    }
+    #printDateHeading {
+      display: none;
+      font-size: 16px;
+      margin-top: 10px;
+      color: #444;
+    }
+    @media print {
+      body {
+        background-color: white;
+        font-size: 12pt;
+      }
+      form, button, select, h2 span {
+        display: none;
+      }
+      #printDateHeading {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h2>🚚 トラック入退出記録フォーム</h2>
+
+  <form id="entryForm">
+    <label>会社名：</label><input type="text" name="company" required>
+    <label>名前：</label><input type="text" name="name" required>
+    <label>車番：</label><input type="text" name="carNumber" required>
+    <label>目的（番号で入力）：</label>
+    <input type="number" name="purpose" min="1" max="4" required>
+    <small>1:納品　2:積込　3:商談　4:その他</small><br><br>
+    <button type="submit">記録する</button>
+  </form>
+
+  <h3>📅 表示する日付を選択：</h3>
+  <select id="dateFilter">
+    <option value="all">すべて表示</option>
+    <option value="unrecorded">退出未処理のみ</option>
+  </select>
+
+  <h3 id="printDateHeading">📅 印刷対象日：</h3>
+
+  <h2>
+    📋 記録一覧
+    <span style="float: right; font-size: 14px; color: #666;">🖨️ 印刷：Ctrl + P</span>
+  </h2>
+
+  <table id="logTable">
+    <thead>
+      <tr>
+        <th>入場時間</th>
+        <th>会社名</th>
+        <th>名前</th>
+        <th>車番</th>
+        <th>目的</th>
+        <th>退出時間</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const form = document.getElementById("entryForm");
+    const tableBody = document.querySelector("#logTable tbody");
+    const dateFilter = document.getElementById("dateFilter");
+    const printDateHeading = document.getElementById("printDateHeading");
+    const recordedDates = new Set();
+
+    const purposeMap = {
+      1: "納品",
+      2: "積込",
+      3: "商談",
+      4: "その他"
+    };
+
+    function formatDate(date) {
+      return date.toLocaleString("ja-JP", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function createExitCell() {
+      const cell = document.createElement("td");
+      const timeSpan = document.createElement("span");
+      timeSpan.textContent = "未記録";
+
+      const button = document.createElement("button");
+      button.textContent = "退出記録";
+      button.className = "action-button";
+      button.onclick = () => {
+        const exitTime = formatDate(new Date());
+        timeSpan.textContent = exitTime;
+      };
+
+      cell.appendChild(timeSpan);
+      cell.appendChild(document.createElement("br"));
+      cell.appendChild(button);
+      return cell;
+    }
+
+    function createActionCell(row) {
+      const cell = document.createElement("td");
+
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "編集";
+      editBtn.className = "action-button";
+      editBtn.onclick = () => enterEditMode(row);
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.textContent = "削除";
+      deleteBtn.className = "action-button";
+      deleteBtn.onclick = () => row.remove();
+
+      cell.appendChild(editBtn);
+      cell.appendChild(deleteBtn);
+      return cell;
+    }
+
+    function enterEditMode(row) {
+      const cells = row.querySelectorAll("td");
+      const companyCell = cells[1];
+      const nameCell = cells[2];
+      const carCell = cells[3];
+      const purposeCell = cells[4];
+      const actionCell = cells[6];
+
+      const companyInput = document.createElement("input");
+      companyInput.value = companyCell.textContent;
+      companyCell.textContent = "";
+      companyCell.appendChild(companyInput);
+
+      const nameInput = document.createElement("input");
+      nameInput.value = nameCell.textContent;
+      nameCell.textContent = "";
+      nameCell.appendChild(nameInput);
+
+      const carInput = document.createElement("input");
+      carInput.value = carCell.textContent;
+      carCell.textContent = "";
+      carCell.appendChild(carInput);
+
+      const purposeInput = document.createElement("input");
+      purposeInput.value = purposeCell.textContent;
+      purposeCell.textContent = "";
+      purposeCell.appendChild(purposeInput);
+
+      actionCell.innerHTML = "";
+      const saveBtn = document.createElement("button");
+      saveBtn.textContent = "保存";
+      saveBtn.className = "action-button";
+      saveBtn.onclick = () => {
+        companyCell.textContent = companyInput.value;
+        nameCell.textContent = nameInput.value;
+        carCell.textContent = carInput.value;
+        purposeCell.textContent = purposeInput.value;
+
+        actionCell.innerHTML = "";
+        const newActionCell = createActionCell(row);
+        actionCell.appendChild(...newActionCell.childNodes);
+      };
+      actionCell.appendChild(saveBtn);
+    }
+
+    function updateDateFilter(dateStr) {
+      if (!recordedDates.has(dateStr)) {
+        recordedDates.add(dateStr);
+        const option = document.createElement("option");
+        option.value = dateStr;
+        option.textContent = dateStr;
+        dateFilter.appendChild(option);
+      }
+    }
+
+    dateFilter.addEventListener("change", () => {
+      const selected = dateFilter.value;
+      const rows = tableBody.querySelectorAll("tr");
+
+      rows.forEach(row => {
+        const dateText = row.cells[0].textContent.slice(0, 5);
+        const exitText = row.cells[5].querySelector("span").textContent;
+        const isUnrecorded = exitText === "未記録";
+        const matchesDate = selected === dateText;
+        const showRow =
+          selected === "all" ||
+          (selected === "unrecorded" && isUnrecorded) ||
+          matchesDate;
+
+        row.style.display = showRow ? "" : "none";
+      });
+
+      if (selected === "all") {
+        printDateHeading.style.display = "none";
+      } else if (selected === "unrecorded") {
+        printDateHeading.textContent = "📅 印刷対象：退出未処理のみ";
+        printDateHeading.style.display = "block";
+      } else {
+        printDateHeading.textContent = `📅 印刷対象日：${selected
